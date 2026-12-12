@@ -120,6 +120,7 @@ from openhands.sdk.mcp.utils import MCPToolProvider
 from openhands.sdk.security.analyzer import SecurityAnalyzerBase
 from openhands.sdk.security.confirmation_policy import ConfirmationPolicyBase
 from openhands.sdk.tool.registry import is_tool_available
+from openhands.sdk.trajectory.capture import bind_capture
 from openhands.sdk.utils.async_utils import AsyncCallbackWrapper
 from openhands.sdk.utils.cipher import Cipher
 from openhands.sdk.utils.files import atomic_write_text
@@ -2200,7 +2201,8 @@ class EventService:
             # call) with the lock released -- both on this worker thread.
             with conversation._state:
                 events = list(conversation._state.events)
-            return controller.on_run_finished(events)
+            with bind_capture(conversation):
+                return controller.on_run_finished(events)
 
         def _user(text: str) -> Message:
             return Message(role="user", content=[TextContent(text=text)])
@@ -2512,8 +2514,9 @@ class EventService:
             self._rerun_requested = False
             self._acp_internal_rerun_requested = False
             await self.run_state_op(self._conversation.pause)
-            # Publish state update after pause to ensure stats are updated
-            await self._publish_state_update()
+            # A pending pause changes no state yet; publishing would wait for the step.
+            if not self._conversation.pause_pending:
+                await self._publish_state_update()
 
     async def interrupt(self, *, internal_acp_rerun: bool = False):
         """Immediately cancel an in-flight async LLM call.
