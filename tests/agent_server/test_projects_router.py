@@ -2174,8 +2174,7 @@ async def test_restart_runs_persisted_worker_update_without_resending(
         reconcile_projects_on_start=True,
     ) as restarted:
         # The actual startup task owns the reconciliation pass.
-        assert restarted.projects._reconcile_task is not None
-        await restarted.projects._reconcile_task
+        await asyncio.gather(*restarted.projects._background)
         restored = await restarted.get_event_service(cat)
         assert restored is not None
         marker = await restored.scan_events(

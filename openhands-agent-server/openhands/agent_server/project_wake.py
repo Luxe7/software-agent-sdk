@@ -622,12 +622,12 @@ async def _resume_shutdown_update(
 
 
 def _shutdown_update(
-    events: Iterator[Event], member_id: UUID, since: datetime
+    events: Iterator[Event], member_id: UUID, since: str
 ) -> str | None:
     """Find the newest unanswered, run-worthy update at a shutdown pause."""
     shutdown_paused = False
     for event in events:
-        if event.timestamp < since:
+        if _later(since, event.timestamp):
             break
         if isinstance(event, PauseEvent) and not shutdown_paused:
             if event.source != "environment":
@@ -701,11 +701,9 @@ async def _reconcile_member(
         if message_id := await coordinator.scan_events(
             lambda events: _shutdown_update(events, member_id, last.timestamp)
         ):
-            task = asyncio.create_task(
+            service.projects.in_background(
                 _resume_shutdown_update(coordinator, message_id, generation)
             )
-            _waiting_runs.add(task)
-            task.add_done_callback(_waiting_runs.discard)
         return False
     logger.info(
         "Delivering a missed update from %s to coordinator %s",
